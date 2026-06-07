@@ -32,6 +32,8 @@ from superset.utils.core import (
     check_is_safe_zip,
     DateColumn,
     FilterOperator,
+    find_duplicates,
+    format_list,
     generic_find_constraint_name,
     generic_find_fk_constraint_name,
     get_datasource_full_name,
@@ -48,9 +50,11 @@ from superset.utils.core import (
     parse_js_uri_path_item,
     QueryObjectFilterClause,
     QuerySource,
+    remove_duplicates,
     remove_extra_adhoc_filters,
     sanitize_svg_content,
     sanitize_url,
+    to_int,
 )
 from tests.conftest import with_config
 
@@ -647,8 +651,9 @@ def test_get_user_agent(mocker: MockerFixture, app_context: None) -> None:
 
 @with_config(
     {
-        "USER_AGENT_FUNC": lambda database,
-        source: f"{database.database_name} {source.name}"
+        "USER_AGENT_FUNC": lambda database, source: (
+            f"{database.database_name} {source.name}"
+        )
     }
 )
 def test_get_user_agent_custom(mocker: MockerFixture, app_context: None) -> None:
@@ -1771,3 +1776,96 @@ def test_send_email_smtp_strips_crlf_from_subject() -> None:
     assert "\r" not in subject
     assert "\n" not in subject
     assert subject == "Hello Bcc: attacker@example.com"
+
+
+# ---------------------------------------------------------------------------
+# format_list
+# ---------------------------------------------------------------------------
+
+
+def test_format_list_basic() -> None:
+    assert format_list(["a", "b", "c"]) == '"a", "b", "c"'
+
+
+def test_format_list_custom_sep_and_quote() -> None:
+    assert format_list(["x", "y"], sep=" | ", quote="'") == "'x' | 'y'"
+
+
+def test_format_list_empty() -> None:
+    assert format_list([]) == ""
+
+
+def test_format_list_escapes_quote_char() -> None:
+    assert format_list(['say "hi"']) == '"say \\"hi\\""'
+
+
+# ---------------------------------------------------------------------------
+# find_duplicates
+# ---------------------------------------------------------------------------
+
+
+def test_find_duplicates_with_dupes() -> None:
+    assert find_duplicates([1, 2, 2, 3, 3, 3]) == [2, 3]
+
+
+def test_find_duplicates_no_dupes() -> None:
+    assert find_duplicates([1, 2, 3]) == []
+
+
+def test_find_duplicates_empty() -> None:
+    assert find_duplicates([]) == []
+
+
+def test_find_duplicates_strings() -> None:
+    assert find_duplicates(["a", "b", "a"]) == ["a"]
+
+
+# ---------------------------------------------------------------------------
+# remove_duplicates
+# ---------------------------------------------------------------------------
+
+
+def test_remove_duplicates_basic() -> None:
+    assert remove_duplicates([1, 2, 2, 3, 1]) == [1, 2, 3]
+
+
+def test_remove_duplicates_preserves_order() -> None:
+    assert remove_duplicates(["c", "a", "b", "a", "c"]) == ["c", "a", "b"]
+
+
+def test_remove_duplicates_empty() -> None:
+    assert remove_duplicates([]) == []
+
+
+def test_remove_duplicates_with_key() -> None:
+    result = remove_duplicates(["Foo", "foo", "BAR", "bar"], key=str.lower)
+    assert result == ["Foo", "BAR"]
+
+
+# ---------------------------------------------------------------------------
+# to_int
+# ---------------------------------------------------------------------------
+
+
+def test_to_int_valid_int() -> None:
+    assert to_int(42) == 42
+
+
+def test_to_int_valid_string() -> None:
+    assert to_int("7") == 7
+
+
+def test_to_int_invalid_string_returns_default() -> None:
+    assert to_int("abc") == 0
+
+
+def test_to_int_none_returns_default() -> None:
+    assert to_int(None) == 0
+
+
+def test_to_int_custom_fallback() -> None:
+    assert to_int("bad", value_if_invalid=-1) == -1
+
+
+def test_to_int_float_string() -> None:
+    assert to_int(3.9) == 3
