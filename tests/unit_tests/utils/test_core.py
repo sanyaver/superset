@@ -31,9 +31,11 @@ from superset.utils.core import (
     cast_to_boolean,
     check_is_safe_zip,
     DateColumn,
+    extract_column_dtype,
     FilterOperator,
     generic_find_constraint_name,
     generic_find_fk_constraint_name,
+    GenericDataType,
     get_datasource_full_name,
     get_query_source_from_request,
     get_stacktrace,
@@ -647,8 +649,9 @@ def test_get_user_agent(mocker: MockerFixture, app_context: None) -> None:
 
 @with_config(
     {
-        "USER_AGENT_FUNC": lambda database,
-        source: f"{database.database_name} {source.name}"
+        "USER_AGENT_FUNC": lambda database, source: (
+            f"{database.database_name} {source.name}"
+        )
     }
 )
 def test_get_user_agent_custom(mocker: MockerFixture, app_context: None) -> None:
@@ -1771,3 +1774,31 @@ def test_send_email_smtp_strips_crlf_from_subject() -> None:
     assert "\r" not in subject
     assert "\n" not in subject
     assert subject == "Hello Bcc: attacker@example.com"
+
+
+def test_extract_column_dtype_boolean() -> None:
+    col = MagicMock(spec=["is_dttm", "is_numeric", "is_boolean"])
+    col.is_dttm = False
+    col.is_numeric = False
+    col.is_boolean = True
+    assert extract_column_dtype(col) == GenericDataType.BOOLEAN
+
+
+def test_extract_column_dtype_numeric() -> None:
+    col = MagicMock(spec=["is_dttm", "is_numeric"])
+    col.is_dttm = False
+    col.is_numeric = True
+    assert extract_column_dtype(col) == GenericDataType.NUMERIC
+
+
+def test_extract_column_dtype_temporal() -> None:
+    col = MagicMock(spec=["is_dttm", "is_temporal"])
+    col.is_dttm = True
+    col.is_temporal = True
+    assert extract_column_dtype(col) == GenericDataType.TEMPORAL
+
+
+def test_extract_column_dtype_string_fallback() -> None:
+    col = MagicMock(spec=["is_dttm"])
+    col.is_dttm = False
+    assert extract_column_dtype(col) == GenericDataType.STRING

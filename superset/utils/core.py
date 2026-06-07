@@ -1827,7 +1827,10 @@ def extract_column_dtype(col: ColumnMetadata) -> GenericDataType:
     if hasattr(col, "is_numeric") and col.is_numeric:
         return GenericDataType.NUMERIC
 
-    # TODO: add check for boolean data type when proper support is added
+    # Check for boolean type
+    if hasattr(col, "is_boolean") and col.is_boolean:
+        return GenericDataType.BOOLEAN
+
     return GenericDataType.STRING
 
 
